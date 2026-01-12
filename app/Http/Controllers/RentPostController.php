@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\RentPost;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Routing\Controller;
@@ -19,8 +20,17 @@ class RentPostController extends Controller
     // Hiển thị danh sách tin của user
     public function index()
     {
-        $rentPosts = RentPost::where('user_id', Auth::id())->paginate(10);
-        return view('rent-posts.index', compact('rentPosts'));
+
+        //Hieenr thi post chưa duyệt cho admin
+         if (Auth::check() && Auth::user()->role === 'Admin') {
+        $rentPosts = RentPost::where('status', 'pending')->paginate(10);
+         return view('rent-posts.index', compact('rentPosts'));
+        }
+        else{
+             $rentPosts = RentPost::where('user_id', Auth::id())->paginate(10);
+             //tạo view trả về cho người dùng
+
+        }
     }
 
     // Show form tạo tin
@@ -61,8 +71,18 @@ class RentPostController extends Controller
     // Show chi tiết tin
     public function show($id)
     {
-        $rentPost = RentPost::findOrFail($id);
+
+
+        if(Auth::check() && Auth::user()->role === 'Admin'){
+        $pending = RentPost::where('status', 'pending')->where('id', $id)->firstOrFail();
+        //tra về 1 view
+        }
+        else{
+             $rentPost = RentPost::findOrFail($id);
         return view('rent-posts.show', compact('rentPost'));
+        }
+
+
     }
 
     // Show form edit
@@ -71,11 +91,14 @@ class RentPostController extends Controller
         $rentPost = RentPost::findOrFail($id);
 
         // Kiểm tra chỉ user tạo mới được edit
-        if ($rentPost->user_id !== Auth::id()) {
-            abort(403, 'Bạn không có quyền sửa tin này');
+        if ($rentPost->user_id == Auth::id() ||  Auth::user()->role === 'Admin')
+           {
+            return view('rent-posts.edit', compact('rentPost'));
+           }
+        else {
+             abort(403, 'Bạn không có quyền sửa tin này');
         }
 
-        return view('rent-posts.edit', compact('rentPost'));
     }
 
     // Cập nhật tin
@@ -84,11 +107,8 @@ class RentPostController extends Controller
         $rentPost = RentPost::findOrFail($id);
 
         // Kiểm tra authorization
-        if ($rentPost->user_id !== Auth::id()) {
-            abort(403, 'Bạn không có quyền sửa tin này');
-        }
-
-        $validated = $request->validate([
+        if ($rentPost->user_id == Auth::id() ||  Auth::user()->role === 'Admin') {
+             $validated = $request->validate([
             'title' => 'required|string|max:255',
             'price' => 'required|numeric|min:0',
             'address' => 'required|string|max:255',
@@ -100,10 +120,19 @@ class RentPostController extends Controller
             'description.required' => 'Mô tả không được để trống',
             'description.min' => 'Mô tả phải có ít nhất 10 ký tự',
         ]);
-
         $rentPost->update($validated);
-
+         if(Auth::check()  && Auth::user()->role === 'Admin'){
+            $rentPost->update([
+                'status'=>$request->status
+            ]);
+        }
         return redirect()->route('rent-posts.index')->with('success', 'Cập nhật tin thành công');
+        }
+        else{
+                abort(403, 'Bạn không có quyền sửa tin này');
+        }
+
+
     }
 
 
@@ -114,12 +143,15 @@ class RentPostController extends Controller
         $rentPost = RentPost::findOrFail($id);
 
         // Kiểm tra authorization
-        if ($rentPost->user_id !== Auth::id()) {
-            abort(403, 'Bạn không có quyền xóa tin này');
-        }
-
-        $rentPost->delete();
+        if ($rentPost->user_id == Auth::id() ||  Auth::user()->role === 'Admin') {
+            $rentPost->delete();
 
         return redirect()->route('rent-posts.index')->with('success', 'Xóa tin thành công');
+
+        }else{
+             abort(403, 'Bạn không có quyền xóa tin này');
+        }
+
+
     }
 }
